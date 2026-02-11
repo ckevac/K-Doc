@@ -1,0 +1,170 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>K-Doc | Provisioning Portal</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        .gradient-bg { background: linear-gradient(135deg, #2563eb 0%, #7c3aed 100%); }
+        .glass-card { background: rgba(255, 255, 255, 0.95); backdrop-filter: blur(10px); }
+        @keyframes spin { 0% { transform: rotate(0deg); } 100% { transform: rotate(360deg); } }
+        .spinner { border: 3px solid #f3f3f3; border-top: 3px solid #3498db; border-radius: 50%; width: 24px; height: 24px; animation: spin 1s linear infinite; }
+    </style>
+</head>
+<body class="bg-slate-100 min-h-screen font-sans">
+
+    <div class="gradient-bg h-64 w-full absolute top-0 z-0"></div>
+
+    <main class="relative z-10 max-w-2xl mx-auto px-6 pt-16">
+        <div class="glass-card rounded-3xl shadow-2xl p-8 md:p-12">
+            <header class="text-center mb-10">
+                <div class="inline-block bg-blue-600 text-white p-4 rounded-2xl shadow-lg mb-4">
+                    <svg xmlns="http://www.w3.org/2000/svg" class="w-10 h-10" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 6v6m0 0v6m0-6h6m-6 0H6" />
+                    </svg>
+                </div>
+                <h1 class="text-3xl font-black text-slate-800 tracking-tight">K-Doc Provisioning</h1>
+                <p class="text-slate-500 mt-2 text-sm">Welcome to TechKnowBuddy's K-Doc Setup.</p>
+            </header>
+
+            <div id="loginSection" class="space-y-6">
+                <div class="bg-blue-50 border border-blue-100 rounded-2xl p-6 text-sm text-blue-800 leading-relaxed">
+                    <strong>Secure SSO Provisioning:</strong> This tool will create a "K-Doc System" Google Sheet in your personal Google Drive. No data is stored on techknowbuddy.com.
+                </div>
+                <button id="authBtn" class="w-full flex items-center justify-center gap-4 bg-white border-2 border-slate-200 hover:border-blue-400 p-4 rounded-2xl transition-all group">
+                    <img src="https://www.gstatic.com/images/branding/product/1x/gsa_512dp.png" class="w-6 h-6" alt="Google">
+                    <span class="font-bold text-slate-700 group-hover:text-blue-600">Sign in with Google</span>
+                </button>
+            </div>
+
+            <div id="loadingSection" class="hidden text-center py-10">
+                <div class="spinner mx-auto mb-4"></div>
+                <p class="text-slate-600 font-medium" id="loadStatus">Initializing Google APIs...</p>
+            </div>
+
+            <div id="resultSection" class="hidden space-y-6">
+                <div class="p-6 bg-green-50 border border-green-200 rounded-2xl">
+                    <h3 class="text-green-800 font-bold flex items-center gap-2">
+                        <svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5" viewBox="0 0 20 20" fill="currentColor">
+                            <path fill-rule="evenodd" d="M10 18a8 8 0 100-16 8 8 0 000 16zm3.707-9.293a1 1 0 00-1.414-1.414L9 10.586 7.707 9.293a1 1 0 00-1.414 1.414l2 2a1 1 0 001.414 0l4-4z" clip-rule="evenodd" />
+                        </svg>
+                        Setup Complete!
+                    </h3>
+                </div>
+
+                <div class="space-y-4">
+                    <div>
+                        <label class="text-[10px] font-bold text-slate-400 uppercase tracking-widest block mb-2">Your Personal App Link</label>
+                        <div class="flex gap-2">
+                            <input type="text" id="appLink" readonly class="flex-1 bg-slate-100 p-3 rounded-xl text-sm border-none">
+                            <button onclick="copy('appLink')" class="bg-slate-800 text-white px-4 rounded-xl text-xs font-bold">Copy</button>
+                        </div>
+                        <p class="text-[10px] text-slate-400 mt-2">Send this link to your phone or save it as a bookmark.</p>
+                    </div>
+                    <div class="p-4 bg-slate-50 rounded-2xl border border-slate-200 text-center">
+                        <a id="sheetLink" href="#" target="_blank" class="block w-full bg-blue-600 text-white p-4 rounded-2xl font-bold shadow-lg hover:bg-blue-700 transition-all">
+                            Open Your New Google Sheet
+                        </a>
+                    </div>
+                </div>
+            </div>
+        </div>
+        
+        <footer class="text-center mt-8 text-white/60 text-xs">
+            Host: www.techknowbuddy.com &bull; GitHub Pages &bull; Google OAuth 2.0
+        </footer>
+    </main>
+
+    <script src="https://accounts.google.com/gsi/client"></script>
+    <script>
+        const CLIENT_ID = '615370772458-ccfvjtvn3c455u9sls3u374h2t5llns0.apps.googleusercontent.com'; 
+        const SCOPES = 'https://www.googleapis.com/auth/drive.file https://www.googleapis.com/auth/spreadsheets';
+        
+        let tokenClient;
+        let accessToken = null;
+
+        function initPortal() {
+            if (typeof google === 'undefined') {
+                setTimeout(initPortal, 100);
+                return;
+            }
+            tokenClient = google.accounts.oauth2.initTokenClient({
+                client_id: CLIENT_ID,
+                scope: SCOPES,
+                callback: (response) => {
+                    if (response.error !== undefined) throw (response);
+                    accessToken = response.access_token;
+                    startProvisioning();
+                },
+            });
+        }
+
+        window.onload = initPortal;
+
+        document.getElementById('authBtn').onclick = () => {
+            if (!tokenClient) return alert("Still loading Google services...");
+            tokenClient.requestAccessToken({ prompt: 'consent' });
+        };
+
+        async function startProvisioning() {
+            document.getElementById('loginSection').classList.add('hidden');
+            document.getElementById('loadingSection').classList.remove('hidden');
+            const loadStatus = document.getElementById('loadStatus');
+            
+            try {
+                loadStatus.innerText = "Creating Google Sheet...";
+                const ssResponse = await fetch('https://sheets.googleapis.com/v4/spreadsheets', {
+                    method: 'POST',
+                    headers: { 'Authorization': `Bearer ${accessToken}`, 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ properties: { title: 'K-Doc System' } })
+                });
+                const ss = await ssResponse.json();
+                const sheetId = ss.spreadsheetId;
+
+                loadStatus.innerText = "Setting up tabs...";
+                await fetch(`https://sheets.googleapis.com/v4/spreadsheets/${sheetId}:batchUpdate`, {
+                    method: 'POST',
+                    headers: { 'Authorization': `Bearer ${accessToken}`, 'Content-Type': 'application/json' },
+                    body: JSON.stringify({
+                        requests: [
+                            { addSheet: { properties: { title: 'ClassData' } } },
+                            { addSheet: { properties: { title: 'Observations' } } },
+                            { deleteSheet: { sheetId: ss.sheets[0].properties.sheetId } }
+                        ]
+                    })
+                });
+
+                // Set headers
+                await fetch(`https://sheets.googleapis.com/v4/spreadsheets/${sheetId}/values/Observations!A1:G1?valueInputOption=RAW`, {
+                    method: 'PUT',
+                    headers: { 'Authorization': `Bearer ${accessToken}`, 'Content-Type': 'application/json' },
+                    body: JSON.stringify({
+                        values: [["Timestamp", "Teacher", "Students", "Frame", "Expectations", "Description", "ImageData"]]
+                    })
+                });
+
+                // Since techknowbuddy.com will be our root domain
+                // We assume index.html (the app) is also at the root
+                const currentOrigin = window.location.origin;
+                document.getElementById('appLink').value = `https://www.techknowbuddy.com/app.html?id=${sheetId}`;
+                document.getElementById('sheetLink').href = `https://docs.google.com/spreadsheets/d/${sheetId}`;
+                
+                document.getElementById('loadingSection').classList.add('hidden');
+                document.getElementById('resultSection').classList.remove('hidden');
+
+            } catch (err) {
+                console.error(err);
+                alert("Provisioning failed. Check your browser console.");
+            }
+        }
+
+        function copy(id) {
+            const input = document.getElementById(id);
+            input.select();
+            document.execCommand('copy');
+            alert('Copied link!');
+        }
+    </script>
+</body>
+</html>
